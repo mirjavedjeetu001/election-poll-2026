@@ -890,6 +890,36 @@
             @endif
         </section>
 
+        <!-- বাতিল ভোট তথ্য -->
+        <div id="bannedVotesInfo" style="display: none; background: linear-gradient(135deg, rgba(239, 68, 68, 0.15), rgba(239, 68, 68, 0.05)); border: 2px solid rgba(239, 68, 68, 0.5); border-radius: 15px; padding: 20px; margin-top: 30px; text-align: center;">
+            <h3 style="color: #ef4444; margin-bottom: 15px;">⛔ বাতিল ভোট তথ্য</h3>
+            <p style="color: var(--gray); font-size: 0.95rem; margin-bottom: 10px;">নিম্নলিখিত ভোটগুলো অবৈধ/ভুয়া ইমেইল ডোমেইন থেকে এসেছে বলে বাতিল করা হয়েছে</p>
+            <div style="display: flex; justify-content: center; gap: 30px; flex-wrap: wrap;">
+                <div style="background: rgba(239, 68, 68, 0.2); padding: 15px 25px; border-radius: 10px;">
+                    <span style="font-size: 1.8rem; font-weight: 700; color: #ef4444;" id="bannedPartyVotesCount">0</span>
+                    <p style="color: var(--gray); font-size: 0.85rem; margin-top: 5px;">দলীয় পোলে বাতিল</p>
+                </div>
+                <div style="background: rgba(239, 68, 68, 0.2); padding: 15px 25px; border-radius: 10px;">
+                    <span style="font-size: 1.8rem; font-weight: 700; color: #ef4444;" id="bannedYesnoVotesCount">0</span>
+                    <p style="color: var(--gray); font-size: 0.85rem; margin-top: 5px;">গণভোটে বাতিল</p>
+                </div>
+                <div style="background: rgba(239, 68, 68, 0.3); padding: 15px 25px; border-radius: 10px;">
+                    <span style="font-size: 1.8rem; font-weight: 700; color: #ef4444;" id="bannedTotalVotes">0</span>
+                    <p style="color: var(--gray); font-size: 0.85rem; margin-top: 5px;">মোট বাতিল</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- বাতিল ভোট বিস্তারিত Modal -->
+        <div id="bannedDetailsModal" class="modal" style="display: none;">
+            <div class="modal-content" style="max-width: 700px; max-height: 80vh; overflow-y: auto;">
+                <span class="close-btn" onclick="closeBannedDetailsModal()">&times;</span>
+                <h2 style="color: #ef4444; text-align: center; margin-bottom: 20px;">⛔ বাতিল ভোটের তালিকা</h2>
+                <p style="color: var(--gray); text-align: center; margin-bottom: 20px; font-size: 0.9rem;">🤖 স্বয়ংক্রিয় সিস্টেম দ্বারা ভুয়া/অবৈধ ইমেইল ডোমেইন সনাক্ত করা হয়েছে</p>
+                <div id="bannedDetailsList" style="padding: 10px;"></div>
+            </div>
+        </div>
+
         <!-- লোকেশন ওয়াইজ ভোট ম্যাট্রিক্স -->
         <section class="poll-section" style="margin-top: 40px;">
             <h2>📍 এলাকা ভিত্তিক ভোট</h2>
@@ -1275,6 +1305,85 @@
             document.querySelectorAll('.yesno-card').forEach(c => c.classList.remove('selected'));
         }
 
+        // Banned details modal functions
+        let bannedVotesData = null;
+
+        async function fetchBannedVotes() {
+            try {
+                const response = await fetch('/banned-votes-list');
+                const data = await response.json();
+                bannedVotesData = data;
+                return data;
+            } catch (error) {
+                console.error('Error fetching banned votes:', error);
+                return null;
+            }
+        }
+
+        async function showBannedDetailsModal() {
+            const modal = document.getElementById('bannedDetailsModal');
+            const listContainer = document.getElementById('bannedDetailsList');
+            
+            listContainer.innerHTML = '<div style="text-align: center; padding: 20px;"><div class="spinner"></div> লোড হচ্ছে...</div>';
+            modal.classList.add('active');
+            
+            const banned = await fetchBannedVotes();
+            
+            if (!banned) {
+                listContainer.innerHTML = '<p style="text-align: center; color: #888;">ডাটা লোড করা যায়নি</p>';
+                return;
+            }
+            
+            let html = '';
+            
+            if (banned.partyList && banned.partyList.length > 0) {
+                html += '<h3 style="color: #ffd700; margin-bottom: 15px;">🌾 বাতিল মার্কা ভোট (' + banned.partyCount + ' টি)</h3>';
+                html += '<div style="background: rgba(0,0,0,0.2); padding: 15px; border-radius: 10px; margin-bottom: 20px;">';
+                banned.partyList.forEach((vote, i) => {
+                    const bdTime = formatBDTime(vote.created_at);
+                    html += '<div style="display: flex; justify-content: space-between; align-items: center; padding: 10px; background: rgba(239, 68, 68, 0.1); margin-bottom: 8px; border-radius: 8px; border-left: 4px solid #ef4444;">';
+                    html += '<div><span style="font-weight: 600; color: #ffd700;">' + vote.symbol + '</span>';
+                    html += '<span style="color: #ef4444; margin-left: 15px;">' + vote.email + '</span>';
+                    html += '<span style="color: #666; margin-left: 10px; font-size: 0.85rem;">(' + vote.city + ')</span></div>';
+                    html += '<span style="color: #888; font-size: 0.8rem;">' + bdTime + '</span></div>';
+                });
+                html += '</div>';
+            }
+            
+            if (banned.yesnoList && banned.yesnoList.length > 0) {
+                html += '<h3 style="color: #ffd700; margin-bottom: 15px;">📊 বাতিল গণভোট (' + banned.yesnoCount + ' টি)</h3>';
+                html += '<div style="background: rgba(0,0,0,0.2); padding: 15px; border-radius: 10px;">';
+                banned.yesnoList.forEach((vote, i) => {
+                    const icon = vote.vote === 'yes' ? '👍' : '👎';
+                    const bdTime = formatBDTime(vote.created_at);
+                    html += '<div style="display: flex; justify-content: space-between; align-items: center; padding: 10px; background: rgba(239, 68, 68, 0.1); margin-bottom: 8px; border-radius: 8px; border-left: 4px solid #ef4444;">';
+                    html += '<div><span style="font-weight: 600;">' + icon + ' ' + vote.vote_label + '</span>';
+                    html += '<span style="color: #ef4444; margin-left: 15px;">' + vote.email + '</span>';
+                    html += '<span style="color: #666; margin-left: 10px; font-size: 0.85rem;">(' + vote.city + ')</span></div>';
+                    html += '<span style="color: #888; font-size: 0.8rem;">' + bdTime + '</span></div>';
+                });
+                html += '</div>';
+            }
+            
+            if (!html) {
+                html = '<p style="text-align: center; color: #888;">কোনো বাতিল ভোট নেই</p>';
+            }
+            
+            listContainer.innerHTML = html;
+        }
+
+        function closeBannedDetailsModal() {
+            document.getElementById('bannedDetailsModal').classList.remove('active');
+        }
+
+        function formatBDTime(dateStr) {
+            // Server already returns formatted BD time
+            return dateStr;
+        }
+
+        // Close banned modal on click outside
+        const bannedModal = document.getElementById('bannedDetailsModal'); if (bannedModal) { bannedModal.addEventListener('click', function(e) { if (e.target === this) closeBannedDetailsModal(); }); }
+
         // Party vote form submission
         document.getElementById('partyVoteForm').addEventListener('submit', async function(e) {
             e.preventDefault();
@@ -1407,6 +1516,23 @@
                 
                 document.getElementById('yesPercentage').textContent = yesPercentage.toFixed(1) + '%';
                 document.getElementById('noPercentage').textContent = noPercentage.toFixed(1) + '%';
+
+                // Update banned votes display
+                const bannedParty = data.banned_party_votes || 0;
+                const bannedYesno = data.banned_yesno_votes || 0;
+                const totalBanned = bannedParty + bannedYesno;
+                
+                const bannedInfoEl = document.getElementById('bannedVotesInfo');
+                if (bannedInfoEl) {
+                    if (totalBanned > 0) {
+                        bannedInfoEl.style.display = 'block';
+                        document.getElementById('bannedPartyVotesCount').textContent = bannedParty;
+                        document.getElementById('bannedYesnoVotesCount').textContent = bannedYesno;
+                        document.getElementById('bannedTotalVotes').textContent = totalBanned;
+                    } else {
+                        bannedInfoEl.style.display = 'none';
+                    }
+                }
                 
             } catch (error) {
                 console.error('Error updating results:', error);
